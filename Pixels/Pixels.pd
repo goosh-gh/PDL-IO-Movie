@@ -1,0 +1,105 @@
+use strict;
+use warnings;
+
+pp_setversion('0.01');
+
+{ no warnings 'once'; $PDL::PP::boundscheck = 0; }
+
+pp_addpm({At => 'Top'}, <<'EOPM');
+use strict;
+use warnings;
+
+=encoding utf8
+
+=head1 NAME
+
+PDL::IO::Movie::Pixels - RGB to YCbCr 4:2:0 for the drivers of PDL::IO::Movie
+
+=head1 SYNOPSIS
+
+    use PDL::IO::Movie::Pixels;
+    my $nv12 = rgb_to_nv12($rgb);     # byte (3, w, h) to byte (w, h * 3 / 2)
+
+=cut
+EOPM
+
+pp_addhdr(<<'EOC');
+/* RGB to NV12: BT.601, video range, rounded; Cb and Cr are the mean of 2 x 2 pixels.
+ * dc, dw, dh: distance in memory of the colours, columns and rows of rgb.
+ * 16.16 fixed point; the coefficients of a row sum to 219/255 (Y) and 0 (Cb, Cr). */
+#define PDL_MOVIE_ROWS(DC, DW) \
+  for (j = 0; j < nh; j++) { \
+    const unsigned char *s = s0 + j * dh; \
+    unsigned char *d = yb + j * ystride; \
+    for (i = 0; i < nw; i++) \
+      d[i] = (unsigned char)((16829 * s[i*(DW)] + 33039 * s[i*(DW)+(DC)] + 6416 * s[i*(DW)+2*(DC)] \
+                              + (16 << 16) + 32768) >> 16); \
+  } \
+  for (j = 0; j < nh / 2; j++) { \
+    const unsigned char *s = s0 + 2 * j * dh, *t = s + dh; \
+    unsigned char *d = cb + j * cstride; \
+    for (i = 0; i < nw / 2; i++) { \
+      PDL_Indx a = 2 * i * (DW), b = a + (DW); \
+      int r = s[a] + s[b] + t[a] + t[b]; \
+      int g = s[a+(DC)] + s[b+(DC)] + t[a+(DC)] + t[b+(DC)]; \
+      int l = s[a+2*(DC)] + s[b+2*(DC)] + t[a+2*(DC)] + t[b+2*(DC)]; \
+      d[2*i]   = (unsigned char)((-9714 * r - 19071 * g + 28785 * l + (128 << 18) + 131072) >> 18); \
+      d[2*i+1] = (unsigned char)((28785 * r - 24104 * g -  4681 * l + (128 << 18) + 131072) >> 18); \
+    } \
+  }
+static void pdl_movie_nv12(const unsigned char *s0, PDL_Indx dc, PDL_Indx dw, PDL_Indx dh,
+                           PDL_Indx nw, PDL_Indx nh, unsigned char *yb, PDL_Indx ystride,
+                           unsigned char *cb, PDL_Indx cstride) {
+  PDL_Indx i, j;
+  if (dc == 1 && dw == 3) { PDL_MOVIE_ROWS(1, 3) }
+  else { PDL_MOVIE_ROWS(dc, dw) }
+}
+#undef PDL_MOVIE_ROWS
+EOC
+
+pp_def('rgb_to_nv12',
+    Pars         => 'rgb(c=3,w,h); [o,phys] nv12(w,n)',
+    GenericTypes => ['B'],
+    RedoDimsCode => <<'EOC',
+if ($SIZE(w) < 2 || $SIZE(h) < 2 || $SIZE(w) % 2 || $SIZE(h) % 2) $CROAK("width and height must be even");
+$SIZE(n) = $SIZE(h) / 2 * 3;
+EOC
+    Code         => <<'EOC',
+/* distances in memory, so that a slice of a larger ndarray is read without a copy */
+pdl_movie_nv12((const unsigned char *)&$rgb(c=>0,w=>0,h=>0),
+  &$rgb(c=>1,w=>0,h=>0) - &$rgb(c=>0,w=>0,h=>0),
+  &$rgb(c=>0,w=>1,h=>0) - &$rgb(c=>0,w=>0,h=>0),
+  &$rgb(c=>0,w=>0,h=>1) - &$rgb(c=>0,w=>0,h=>0),
+  $SIZE(w), $SIZE(h), 
+  (unsigned char *)&$nv12(w=>0,n=>0), $SIZE(w),
+  (unsigned char *)&$nv12(w=>0,n=>0) + $SIZE(w) * $SIZE(h), $SIZE(w));
+EOC
+    Doc => <<'EOD',
+=for ref
+
+Convert an RGB picture to YCbCr 4:2:0 in the NV12 layout
+
+The first h rows are Y, the other h / 2 rows are alternating Cb and Cr. BT.601, video
+range. Cb and Cr are the mean of 2 x 2 pixels. Width and height must be even.
+EOD
+);
+
+# the same into memory with padded rows, given as addresses; the caller checks the size
+pp_def('_rgb_to_nv12_at',
+    Pars         => 'rgb(c=3,w,h)',
+    OtherPars    => 'IV yaddr; IV ystride; IV caddr; IV cstride',
+    GenericTypes => ['B'],
+    Doc          => undef,
+    Code         => <<'EOC',
+/* distances in memory, so that a slice of a larger ndarray is read without a copy */
+pdl_movie_nv12((const unsigned char *)&$rgb(c=>0,w=>0,h=>0),
+  &$rgb(c=>1,w=>0,h=>0) - &$rgb(c=>0,w=>0,h=>0),
+  &$rgb(c=>0,w=>1,h=>0) - &$rgb(c=>0,w=>0,h=>0),
+  &$rgb(c=>0,w=>0,h=>1) - &$rgb(c=>0,w=>0,h=>0),
+  $SIZE(w), $SIZE(h), 
+  INT2PTR(unsigned char *, $COMP(yaddr)), $COMP(ystride),
+  INT2PTR(unsigned char *, $COMP(caddr)), $COMP(cstride));
+EOC
+);
+
+pp_done();
