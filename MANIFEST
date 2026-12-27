@@ -15,5 +15,6 @@ lib/PDL/IO/Movie.pm
 lib/PDL/IO/Movie/FFmpeg.pm
 t/01_pixels.t
 t/02_write.t
+t/pdldoc.t
 tools/movie_rewrite_generations.pl
 tools/movie_writer_compare.pl

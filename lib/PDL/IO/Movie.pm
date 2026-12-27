@@ -50,6 +50,10 @@ OpenCV before 4.13, gets the right colours too.
 
 =head2 new
 
+=for ref
+
+Start a movie: file name, frame rate and quality
+
     my $mov = PDL::IO::Movie->new($file, %options);
 
 An existing file is replaced when the first frame is added. Options:
@@ -127,6 +131,10 @@ sub _fps_fraction {
 
 =head2 add
 
+=for ref
+
+Add one or more RGB frames to a movie
+
     $mov->add($frame);
 
 Adds one frame, a byte ndarray of dims (3, width, height), or several, of dims
@@ -157,6 +165,10 @@ sub add {
 
 =head2 close
 
+=for ref
+
+Finish the movie file
+
     $mov->close;
 
 Finishes the file. Returns the number of frames. A movie without C<close> is discarded.
@@ -173,6 +185,10 @@ sub close {
 
 =head2 driver
 
+=for ref
+
+The name of the driver that writes the movie
+
 The name of the driver in use, C<ffmpeg> or C<avfoundation>.
 
 =cut
@@ -180,6 +196,10 @@ The name of the driver in use, C<ffmpeg> or C<avfoundation>.
 sub driver { return $_[0]{driver_name} }
 
 =head2 mode
+
+=for ref
+
+The quality or bit rate that the encoder was asked for
 
 How the encoder was asked to compress, for example C<quality 0.65>. Known after the
 first frame.

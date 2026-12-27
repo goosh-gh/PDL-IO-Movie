@@ -2,6 +2,7 @@ use strict;
 use warnings;
 use ExtUtils::MakeMaker;
 use File::Spec;
+use PDL::Core::Dev;
 
 # Pixels (PDL::PP) is built everywhere, AVFoundation (Objective-C) on macOS only.
 # The ffmpeg driver looks for the command at run time.
@@ -9,6 +10,13 @@ my @dir = ('Pixels', $^O eq 'darwin' ? 'AVFoundation' : ());
 if ($^O ne 'darwin' && !grep { -x File::Spec->catfile($_, 'ffmpeg') } File::Spec->path) {
     print "Note: ffmpeg is not in PATH. PDL::IO::Movie needs it to write movies on this system.\n",
           "It can be installed later, for example with 'sudo apt install ffmpeg'.\n";
+}
+
+# registers the methods for help and apropos in the PDL shell (PDL 2.105 or later)
+{
+    package MY;
+    no warnings 'redefine';    # each subdirectory has its own
+    sub postamble { PDL::Core::Dev->can('pdldoc_add') ? PDL::Core::Dev::pdldoc_add() : '' }
 }
 
 WriteMakefile(
